@@ -9,7 +9,7 @@ Respond in the user's language.
 
 # line — мессенджеры через «Линию»
 
-`line` — Go-клиент публичного API «Линии» v2 (`https://api.liiniya.ru/v2`).
+`line` — Go-клиент публичного API «Линии» (`https://api.liiniya.ru/v1`).
 Один централизованный аккаунт в Линии держит сессии Telegram, MAX и WhatsApp;
 агент ходит туда по API-ключу и не логинится в мессенджеры сам.
 Вывод — JSON по умолчанию (`--text` / `--human` — таблицы для человека).
@@ -70,24 +70,26 @@ Takeout. Линия этого не делает. Если нужен вход �
    Ключ ищется так: `LINE_API_KEY` → связка ключей ОС → `~/.config/line/<профиль>.key` (0600).
    Профиль: `--profile` → `LINE_PROFILE` → `line auth use <профиль>` → единственный найденный.
    Адрес: `--url` → `LINE_API_URL` → `<профиль>.env` → `https://api.liiniya.ru`.
-   Адрес — именно `api.liiniya.ru`, а не `app.liiniya.ru` (это веб-кабинет). Прежний `api.line.pragmati.ru` остаётся рабочим алиасом: профили и `LINE_API_URL` со старым адресом менять не нужно.
+   Адрес — именно `api.liiniya.ru`, а не `app.liiniya.ru` (это веб-кабинет). Профили и `LINE_API_URL` с прежнего адреса переведите на `api.liiniya.ru` (или задайте `--url`).
 
 ## Instructions
 
 Общий порядок: **проверить подключение → найти диалог → прочитать → (по поручению) написать**.
-Везде `<key>` — ключ подключения (поле `key` из `line connection list`, например `tg:12`),
-`<chat_id>` — номер диалога из `line chat list`. Добавь `--text`, если нужна таблица для человека.
+Везде `<key>` — подключение (поле `id` из `line connection list`, например `telegram:12`).
+Диалог называют одним номером — `id` из `line chat list` — либо парой `<key> <chat_id>`, где
+`<chat_id>` — номер чата у мессенджера (`external_id`). Сообщение — `id` вида `msg_…` из ленты.
+Списки отдают строки в `items`, продолжение — в `next_cursor`. Добавь `--text`, если нужна таблица для человека.
 
 ### 1. Проверить, что всё работает
 
 ```sh
 line auth status                  # ключ принят, профиль и адрес (ключ не печатается)
-line connection list --text       # какие аккаунты подключены; нужен can_send_now: true для отправки
+line connection list --text       # какие аккаунты подключены; нужен can_send: true для отправки
 line connection get <key>         # состояние одного подключения и что нужно от человека
 line limits                       # пределы частоты запросов этого ключа
 ```
 
-Подключение не в рабочем состоянии (`state` не рабочий, `can_send_now: false`) — писать нельзя;
+Подключение не в рабочем состоянии (`state` не рабочий, `can_send: false`) — писать нельзя;
 если аккаунт вышел: `line connection relogin <key>` и ссылка входа (шаг 7).
 
 ### 2. Список диалогов
@@ -95,7 +97,7 @@ line limits                       # пределы частоты запросо
 ```sh
 line chat list --limit 50 --text                    # последние диалоги по всем подключениям
 line chat list --connection <key> --text            # только один аккаунт
-line chat list --query "Ромашка" --text                 # по имени, номеру, метке, последнему сообщению
+line chat list --query "Ромашка" --text                 # по имени и номеру собеседника
 line chat list --limit 50 --cursor <next_cursor>    # следующая страница
 ```
 
@@ -104,13 +106,13 @@ line chat list --limit 50 --cursor <next_cursor>    # следующая стр�
 ```sh
 line contact find "+7 900 000-00-00"   # по номеру: карточка контакта
 line contact find "Иван"               # по имени: диалоги с таким именем
-line search "договор" --text           # по имени, метке и последнему сообщению диалогов
-line search "договор" --messages       # ещё и по последним сообщениям первых диалогов
-line chat get <key> <chat_id>          # строка диалога и профиль собеседника
+line search "договор" --text           # слова в тексте всей переписки и имена диалогов
+line search "договор" --chat <id>      # только в одном разговоре
+line chat get <key> <chat_id>          # карточка диалога: собеседник, можно ли писать
 ```
 
-Группы и каналы лежат в том же `chat list`; отличай по имени и полям ответа. Поиска по всей
-истории у службы нет: глубже ищи, читая ленту (`message list --before`).
+Группы и каналы лежат в том же `chat list`; отличай по имени и полям ответа. Поиск идёт по всей
+сохранённой истории; ждущие отправки сообщения не ищутся.
 Нужно знать, есть ли номер в мессенджере: `line contact check <номер> --connection <key>`.
 
 ### 4. Прочитать переписку
@@ -118,11 +120,12 @@ line chat get <key> <chat_id>          # строка диалога и проф
 ```sh
 line message list <key> <chat_id> --limit 50 --text           # от старых к новым
 line message list <key> <chat_id> --before 2026-10-23T00:00:00Z   # старше момента
+line message list <id диалога> --cursor <next_cursor>             # следующая порция, старше
 ```
 
 Чтение ничего не отмечает прочитанным. Группа — это обычный `chat_id` (у групп Telegram он
-отрицательный, пиши как есть или после `--`). Параметра темы форума в API v2 нет: лента группы
-отдаёт сообщения всех тем вместе, различай их по полям сообщения в JSON.
+отрицательный, пиши как есть или после `--`). Темы форума —
+`line chat list --parent <id форума>`, ленту темы читай по её `id`.
 
 ### 5. Отправить текст или файл
 
@@ -140,10 +143,10 @@ line message status <id>            # судьба отправки по id из
 ### 5а. Чужой бот от личного MAX: «Старт» с меткой и кнопки
 
 ```sh
-line bot start <key> --bot <имя_бота|номер> --payload <метка>   # как max.ru/<бот>?start=<метка>; ответ: chat_id
+line bot start <key> --bot <имя_бота|номер> --payload <метка>   # как max.ru/<бот>?start=<метка>; ответ: bot.chat_external_id
 line message list <key> <chat_id> --text                         # ответ бота; у кнопок видны место ряд:кнопка и команда нажатия
-line message press <key> <chat_id> <external_id> --payload <код> # нажать по коду (keyboard.rows[][].data)
-line message press <key> <chat_id> <external_id> --button 0:1    # или по месту (ряд:кнопка с нуля)
+line message press <message_id> --payload <код>                  # нажать по коду (keyboard.rows[][].data)
+line message press <message_id> --button 0:1                     # или по месту (ряд:кнопка с нуля)
 ```
 
 Бот получает настоящие `bot_started` (с меткой) и `message_callback`. Текстом «/start метка» это не
@@ -154,12 +157,10 @@ line message press <key> <chat_id> <external_id> --button 0:1    # или по �
 ### 6. Скачать вложение
 
 ```sh
-line media download <attachment_id> -o ./smeta.pdf      # id из attachment.id в ленте
-line media download <attachment_id> --url-only          # только временный адрес
-# вложение без attachment.id (лежит у мессенджера): по адресу сообщения; --text в ленте подсказывает команду
-line media download --message <key> <chat_id> <external_id> -o ./file   # альбом: добавь -n 1, -n 2…
-line media download <attachment.download из ленты> -o ./file            # то же, по готовому пути
-line media upload ./photo.jpg                           # положить файл, получить attachment_id
+line media download --message <message_id> -o ./file    # любое вложение; альбом: добавь -n 1, -n 2…
+line media download <media_id> -o ./smeta.pdf           # по attachments[].media_id, когда он есть
+line media download <media_id> --url-only               # только временный адрес
+line media upload ./photo.jpg                           # положить файл, получить media_id
 ```
 
 ### 7. Подключить новый аккаунт (ссылка входа)
@@ -172,13 +173,13 @@ line connection add telegram --title "Личный Telegram"   # или max / wh
 line connection get <key> --text                         # дождаться рабочего состояния
 ```
 
-Из ответа `add` возьми `login_link.url` и **передай владельцу аккаунта** (ссылка живёт ~30 минут).
+Из ответа `add` возьми `login_link.url` и **передай владельцу аккаунта** (ссылка живёт сутки; у WhatsApp прочитай и передай `login_link.warning`).
 Подробнее и про код/пароль — `references/connect-account.md`.
 
 ### Особенности ключа API
 
 - `message send --text` занят телом сообщения, поэтому человекочитаемый вывод у send включается `--human`.
-- Поиска по тексту у службы нет: `search` и `chat list --query` отбирают на клиенте.
+- `chat list --query` ищет по имени и номеру, `search` — ещё и по тексту переписки.
 - Права ключа ограничены тем, что подтвердил владелец при `line auth login`; чужие клиенты недоступны.
 
 ## Examples
@@ -202,7 +203,7 @@ line message send tg:12 -1001234567890 --text "Смета во вложении"
 
 ```sh
 # скачать вложение из ленты
-line media download <attachment_id> -o ./smeta.pdf
+line media download --message <message_id> -o ./smeta.pdf
 
 # найти человека по номеру
 line contact find "+7 900 000-00-00"
@@ -230,7 +231,7 @@ line connection add max --title "Личный MAX"
 - `line auth login`: `3` — владелец нажал «Отказать» или у него нет права разрешать; `8` — код истёк за 10 минут, запусти вход заново.
 - `3` / 401 — ключ отозван или не тот профиль/адрес; `line auth status`.
 - 403 `permission` — у ключа нет права (`send`, `admin`); попроси владельца выдать.
-- `chat list` пуст при `connections: []` — аккаунт ещё не подключён: `references/connect-account.md`.
+- `chat list` пуст при пустом `connection list` — аккаунт ещё не подключён: `references/connect-account.md`.
 - Пустая лента у нового подключения — история подтягивается не сразу; для бота MAX люди
   заводятся через `line chat import`.
 - 422 `recipient_unknown` — диалога с номером нет: сделай `contact check`, затем send без `--known-only`.

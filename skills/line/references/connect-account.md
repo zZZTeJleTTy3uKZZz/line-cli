@@ -11,12 +11,12 @@ line connection add telegram --title "Личный Telegram"
 line connection add max --phone +79000000000
 ```
 
-Ответ содержит `connection.key` и `login_link.url` (живёт ~30 минут, гаснет после входа).
-Передай `url` владельцу. Дальше:
+Ответ содержит `connection.id` (это и есть `<key>`) и `login_link.url` (живёт сутки, гаснет после входа).
+Передай `url` владельцу, у WhatsApp — вместе с `login_link.warning`. Дальше:
 
 ```sh
 line connection get <key> --text      # состояние и что нужно от человека
-line connection poll <key>            # продвинуть вход (спросить мессенджер)
+line connection poll <key>            # как идёт вход и что нужно от человека
 ```
 
 Если владелец отдаёт код/пароль агенту, а не вводит на странице:
@@ -29,9 +29,7 @@ printf '%s' "$CLOUD_PASSWORD" | line connection password <key>   # пароль 
 Аккаунт вышел и нужен тот же ключ и переписка: `line connection relogin <key> [--phone ...]`,
 затем `line connection login-link <key>`.
 
-Одноразовый пропуск окна QR (для встроенного окна кабинета): `line connection login-link <key> --ticket`.
-
-Когда `state` станет рабочим и `can_send_now: true`, аккаунт готов:
+Когда `state` станет `connected` и `can_send: true`, аккаунт готов:
 `line chat list --connection <key>`.
 
 Бот MAX: люди, нажавшие «Старт» до подключения бота к Линии, заводятся

@@ -31,7 +31,7 @@ line auth login                                   # профиль = имя кл
 line auth login --profile work --device-name "ноутбук" --rights read,send,admin
 ```
 
-Команда создаёт запрос входа (`POST /v2/device-auth`, без ключа), печатает ссылку и код
+Команда создаёт запрос входа (`POST /v1/authorizations`, без ключа), печатает ссылку и код
 подтверждения в stderr и пытается открыть браузер (`xdg-open`, `open`, `rundll32 url.dll`,
 `wslview`; нет браузера — не ошибка). Дальше она опрашивает службу с её интервалом и
 замедляется по `slow_down`. Руководитель компании (или техспециалист) открывает ссылку в кабинете,
@@ -57,5 +57,5 @@ line auth remove --profile work
 `LINE_KEYRING=off` отключает связку. Каталог настроек — `LINE_CONFIG_DIR`.
 
 Переменные окружения: `LINE_API_KEY`, `LINE_API_URL`, `LINE_PROFILE`.
-Адрес API — `https://api.liiniya.ru` (версию `/v2` клиент добавит сам). Прежний `https://api.line.pragmati.ru` работает как алиас без срока.
+Адрес API — `https://api.liiniya.ru` (версию `/v1` клиент добавит сам; адрес с `/v2` на конце тоже годится). Профили и `LINE_API_URL` с прежнего адреса переведите на этот (или задайте `--url`).
 `app.liiniya.ru` — это веб-кабинет, в API не годится.
